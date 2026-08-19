@@ -36,6 +36,9 @@ class HighLevelController(Node):
         self._joy_call_time = time.time()
         self._mode: Mode = Mode.MANUAL
         self._latest_joy: Joy = None
+        self._circle_last_advance_time = 0.0
+        self._triangle_last_advance_time = 0.0
+        self.circle_triangle_advance_period_sec = 0.02
 
         # Trajectory generators
         self._random_generator = RandomGenerator(0.0, 2.0 * np.pi)
@@ -78,27 +81,35 @@ class HighLevelController(Node):
         self.desired_ee_angle_publisher = self.create_publisher(Float32, self.desired_ee_angle_topic, 10)
 
     def _joystick_callback(self, msg: Joy):
-        """Store latest joystick message and update mode."""
+        """Store latest joystick message, handle button advances and mode selection."""
         self._latest_joy = msg
 
         # X was pressed
         if msg.buttons[0] == 1:
             if time.time() - self._joy_call_time > self._button_wait_time:
-                self._fixed_generator.advance()
-                self._button_wait_time = self._fixed_generator.get_wait_time()
-                self._mode = Mode.FIXED
+                self._random_generator.advance()
+                # Future: use fixed generator instead
+                # self._fixed_generator.advance()
+                # self._button_wait_time = self._fixed_generator.get_wait_time()
+                self._button_wait_time = np.random.uniform(0.2, 3.0)
+                self._mode = Mode.RANDOM
                 self._joy_call_time = time.time()
         # Circle was pressed
         elif msg.buttons[1] == 1:
-            self._sine_generator.advance()
+            if time.time() - self._circle_last_advance_time > self.circle_triangle_advance_period_sec:
+                self._sine_generator.advance()
+                self._circle_last_advance_time = time.time()
             self._mode = Mode.SINE
         # Square was pressed
         elif msg.buttons[3] == 1:
             if time.time() - self._joy_call_time > 2.0:
                 self._step_generator.advance()
+                self._mode = Mode.STEP
         # Triangle was pressed
         elif msg.buttons[2] == 1:
-            self._ramp_generator.advance()
+            if time.time() - self._triangle_last_advance_time > self.circle_triangle_advance_period_sec:
+                self._ramp_generator.advance()
+                self._triangle_last_advance_time = time.time()
             self._mode = Mode.RAMP
         # Option was pressed
         elif msg.buttons[9] == 1:
